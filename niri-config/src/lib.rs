@@ -1122,6 +1122,14 @@ mod tests {
     }
 
     #[test]
+    fn parse_recent_windows_ignore_mouse_hover() {
+        assert!(!do_parse("").recent_windows.ignore_mouse_hover);
+
+        let parsed = do_parse("recent-windows { ignore-mouse-hover; }");
+        assert!(parsed.recent_windows.ignore_mouse_hover);
+    }
+
+    #[test]
     fn parse_on_xdg_activate() {
         let parsed = do_parse(
             r#"
@@ -2935,6 +2943,7 @@ mod tests {
                 on: false,
                 debounce_ms: 750,
                 open_delay_ms: 150,
+                ignore_mouse_hover: false,
                 highlight: MruHighlight {
                     active_color: Color {
                         r: 0.0,

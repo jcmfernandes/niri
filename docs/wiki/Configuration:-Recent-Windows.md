@@ -13,6 +13,8 @@ recent-windows {
 
     open-delay-ms 150
 
+    // ignore-mouse-hover
+
     highlight {
         active-color "#999999ff"
         urgent-color "#ff9999ff"
@@ -75,6 +77,18 @@ The switcher is delayed by default so that quickly tapping Alt-Tab to switch win
 recent-windows {
     // Make the switcher appear instantly.
     open-delay-ms 0
+}
+```
+
+### `ignore-mouse-hover`
+
+Stop moving the pointer from selecting the window under it while the switcher is open.
+
+Clicking a window in the switcher still focuses it.
+
+```kdl
+recent-windows {
+    ignore-mouse-hover
 }
 ```
 

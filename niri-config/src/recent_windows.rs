@@ -1,7 +1,7 @@
 use knuffel::errors::DecodeError;
 use smithay::input::keyboard::Keysym;
 
-use crate::utils::{expect_only_children, MergeWith};
+use crate::utils::{expect_only_children, Flag, MergeWith};
 use crate::{Action, Bind, BoundAction, Color, FloatOrInt, Key, Modifiers, Trigger};
 
 #[derive(Debug, PartialEq)]
@@ -9,6 +9,7 @@ pub struct RecentWindows {
     pub on: bool,
     pub debounce_ms: u16,
     pub open_delay_ms: u16,
+    pub ignore_mouse_hover: bool,
     pub highlight: MruHighlight,
     pub previews: MruPreviews,
     pub binds: Vec<Bind>,
@@ -20,6 +21,7 @@ impl Default for RecentWindows {
             on: true,
             debounce_ms: 750,
             open_delay_ms: 150,
+            ignore_mouse_hover: false,
             highlight: MruHighlight::default(),
             previews: MruPreviews::default(),
             binds: default_binds(),
@@ -38,6 +40,8 @@ pub struct RecentWindowsPart {
     #[knuffel(child, unwrap(argument))]
     pub open_delay_ms: Option<u16>,
     #[knuffel(child)]
+    pub ignore_mouse_hover: Option<Flag>,
+    #[knuffel(child)]
     pub highlight: Option<MruHighlightPart>,
     #[knuffel(child)]
     pub previews: Option<MruPreviewsPart>,
@@ -53,7 +57,7 @@ impl MergeWith<RecentWindowsPart> for RecentWindows {
         }
 
         merge_clone!((self, part), debounce_ms, open_delay_ms);
-        merge!((self, part), highlight, previews);
+        merge!((self, part), ignore_mouse_hover, highlight, previews);
 
         if let Some(part) = &part.binds {
             // Remove existing binds matching any new bind.
