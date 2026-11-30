@@ -426,7 +426,16 @@ pub enum Action {
         index: u8,
     },
     /// Focus the previously focused window.
-    FocusWindowPrevious {},
+    FocusWindowPrevious {
+        /// Which windows to consider. Defaults to all windows.
+        #[cfg_attr(feature = "clap", arg(long))]
+        #[serde(default)]
+        scope: Option<RecentWindowsScope>,
+        /// Additional filter for the considered windows.
+        #[cfg_attr(feature = "clap", arg(long))]
+        #[serde(default)]
+        filter: Option<RecentWindowsFilter>,
+    },
     /// Focus the column to the left.
     ///
     /// Legacy spelling of the same action; prefer the group name.
@@ -592,27 +601,93 @@ pub enum Action {
     /// Move the focused column to the left.
     ///
     /// Legacy spelling of the same action; prefer the group name.
-    MoveColumnLeft {},
+    MoveColumnLeft {
+        /// Whether the focus should follow the moved column.
+        ///
+        /// If `true` (the default), the focus will follow the column to the left.
+        /// If `false`, the focus will remain on the original column index.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
+    },
     /// Move the focused group to the left.
-    MoveGroupLeft {},
+    MoveGroupLeft {
+        /// Whether the focus should follow the moved group.
+        ///
+        /// If `true` (the default), the focus will follow the group to the left.
+        /// If `false`, the focus will remain on the original group index.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
+    },
     /// Move the focused column to the right.
     ///
     /// Legacy spelling of the same action; prefer the group name.
-    MoveColumnRight {},
+    MoveColumnRight {
+        /// Whether the focus should follow the moved column.
+        ///
+        /// If `true` (the default), the focus will follow the column to the right.
+        /// If `false`, the focus will remain on the original column index.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
+    },
     /// Move the focused group to the right.
-    MoveGroupRight {},
+    MoveGroupRight {
+        /// Whether the focus should follow the moved group.
+        ///
+        /// If `true` (the default), the focus will follow the group to the right.
+        /// If `false`, the focus will remain on the original group index.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
+    },
     /// Move the focused column to the start of the workspace.
     ///
     /// Legacy spelling of the same action; prefer the group name.
-    MoveColumnToFirst {},
+    MoveColumnToFirst {
+        /// Whether the focus should follow the moved column.
+        ///
+        /// If `true` (the default), the focus will follow the column to the beginning of the
+        /// workspace.
+        /// If `false`, the focus will remain on the original column index.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
+    },
     /// Move the focused group to the start of the workspace.
-    MoveGroupToFirst {},
+    MoveGroupToFirst {
+        /// Whether the focus should follow the moved group.
+        ///
+        /// If `true` (the default), the focus will follow the group to the beginning of the
+        /// workspace.
+        /// If `false`, the focus will remain on the original group index.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
+    },
     /// Move the focused column to the end of the workspace.
     ///
     /// Legacy spelling of the same action; prefer the group name.
-    MoveColumnToLast {},
+    MoveColumnToLast {
+        /// Whether the focus should follow the moved column.
+        ///
+        /// If `true` (the default), the focus will follow the column to the end of the workspace.
+        /// If `false`, the focus will remain on the original column index.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
+    },
     /// Move the focused group to the end of the workspace.
-    MoveGroupToLast {},
+    MoveGroupToLast {
+        /// Whether the focus should follow the moved group.
+        ///
+        /// If `true` (the default), the focus will follow the group to the end of the workspace.
+        /// If `false`, the focus will remain on the original group index.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
+    },
     /// Move the focused column to the left or to the monitor to the left.
     ///
     /// Legacy spelling of the same action; prefer the group name.
@@ -634,6 +709,13 @@ pub enum Action {
         /// The index starts from 1 for the first column.
         #[cfg_attr(feature = "clap", arg())]
         index: usize,
+        /// Whether the focus should follow the moved column.
+        ///
+        /// If `true` (the default), the focus will follow the column to its new index.
+        /// If `false`, the focus will remain on the original column index.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
     },
     /// Move the focused group to a specific index on its workspace.
     MoveGroupToIndex {
@@ -642,23 +724,78 @@ pub enum Action {
         /// The index starts from 1 for the first group.
         #[cfg_attr(feature = "clap", arg())]
         index: usize,
+        /// Whether the focus should follow the moved group.
+        ///
+        /// If `true` (the default), the focus will follow the group to its new index.
+        /// If `false`, the focus will remain on the original group index.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
     },
     /// Move the focused group up.
-    MoveGroupUp {},
+    MoveGroupUp {
+        /// Whether the focus should follow the moved group.
+        ///
+        /// If `true` (the default), the focus will follow the group up.
+        /// If `false`, the focus will remain on the original group index.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
+    },
     /// Move the focused group down.
-    MoveGroupDown {},
+    MoveGroupDown {
+        /// Whether the focus should follow the moved group.
+        ///
+        /// If `true` (the default), the focus will follow the group down.
+        /// If `false`, the focus will remain on the original group index.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
+    },
     /// Move the focused group up or to the monitor above.
     MoveGroupUpOrToMonitorUp {},
     /// Move the focused group down or to the monitor below.
     MoveGroupDownOrToMonitorDown {},
     /// Move the focused window down in a column.
-    MoveWindowDown {},
+    MoveWindowDown {
+        /// Whether the focus should follow the moved window.
+        ///
+        /// If `true` (the default), the focus will follow the window down.
+        /// If `false`, the focus will remain on the original tile index.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
+    },
     /// Move the focused window up in a column.
-    MoveWindowUp {},
+    MoveWindowUp {
+        /// Whether the focus should follow the moved window.
+        ///
+        /// If `true` (the default), the focus will follow the window up.
+        /// If `false`, the focus will remain on the original tile index.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
+    },
     /// Move the focused window to the left.
-    MoveWindowLeft {},
+    MoveWindowLeft {
+        /// Whether the focus should follow the moved window.
+        ///
+        /// If `true` (the default), the focus will follow the window to the left.
+        /// If `false`, the focus will remain on the original tile index.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
+    },
     /// Move the focused window to the right.
-    MoveWindowRight {},
+    MoveWindowRight {
+        /// Whether the focus should follow the moved window.
+        ///
+        /// If `true` (the default), the focus will follow the window to the right.
+        /// If `false`, the focus will remain on the original tile index.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
+    },
     /// Move the window within its group or the whole group to the left, whichever lies that way.
     MoveWindowOrGroupLeft {},
     /// Move the window within its group or the whole group to the right, whichever lies that way.
@@ -736,13 +873,45 @@ pub enum Action {
     /// Expel the bottom window from the focused group.
     ExpelWindowFromGroup {},
     /// Swap focused window with one to the right.
-    SwapWindowRight {},
+    SwapWindowRight {
+        /// Whether the focus should follow the currently focused window.
+        ///
+        /// If `true` (the default), the focus will follow the window to the right.
+        /// If `false`, the focus will switch to the window coming from the right.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
+    },
     /// Swap focused window with one to the left.
-    SwapWindowLeft {},
+    SwapWindowLeft {
+        /// Whether the focus should follow the currently focused window.
+        ///
+        /// If `true` (the default), the focus will follow the window to the left.
+        /// If `false`, the focus will switch to the window coming from the left.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
+    },
     /// Swap focused window with one above.
-    SwapWindowUp {},
+    SwapWindowUp {
+        /// Whether the focus should follow the currently focused window.
+        ///
+        /// If `true` (the default), the focus will follow the window up.
+        /// If `false`, the focus will switch to the window coming from above.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
+    },
     /// Swap focused window with one below.
-    SwapWindowDown {},
+    SwapWindowDown {
+        /// Whether the focus should follow the currently focused window.
+        ///
+        /// If `true` (the default), the focus will follow the window down.
+        /// If `false`, the focus will switch to the window coming from below.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
+    },
     /// Toggle the focused column between normal and tabbed display.
     ///
     /// Legacy spelling of the same action; prefer the group name.
@@ -862,6 +1031,130 @@ pub enum Action {
         /// If `true` (the default) and the window to move is focused, the focus will follow the
         /// window to the new workspace. If `false`, the focus will remain on the original
         /// workspace.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
+    },
+    /// Move the focused window to a new workspace below a workspace.
+    #[cfg_attr(
+        feature = "clap",
+        clap(about = "Move the focused window to a new workspace below the focused workspace")
+    )]
+    MoveWindowToNewWorkspaceBelow {
+        /// Reference (index or name) of the workspace below which to put the new window.
+        ///
+        /// If `None`, uses the focused workspace.
+        #[cfg_attr(feature = "clap", arg())]
+        reference: Option<WorkspaceReferenceArg>,
+
+        /// Whether the focus should follow the moved window.
+        ///
+        /// If `true` (the default), the focus will follow the window to the new workspace. If
+        /// `false`, the focus will remain on the original workspace.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
+    },
+    /// Move the focused window to a new workspace above a workspace.
+    #[cfg_attr(
+        feature = "clap",
+        clap(about = "Move the focused window to a new workspace above the focused workspace")
+    )]
+    MoveWindowToNewWorkspaceAbove {
+        /// Reference (index or name) of the workspace above which to put the new window.
+        ///
+        /// If `None`, uses the focused workspace.
+        #[cfg_attr(feature = "clap", arg())]
+        reference: Option<WorkspaceReferenceArg>,
+
+        /// Whether the focus should follow the moved window.
+        ///
+        /// If `true` (the default), the focus will follow the window to the new workspace. If
+        /// `false`, the focus will remain on the original workspace.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
+    },
+    /// Move the focused column to a new workspace below a workspace.
+    ///
+    /// Legacy spelling of the same action; prefer the group name.
+    #[cfg_attr(
+        feature = "clap",
+        clap(about = "Move the focused column to a new workspace below the focused workspace")
+    )]
+    MoveColumnToNewWorkspaceBelow {
+        /// Reference (index or name) of the workspace below which to put the new column.
+        ///
+        /// If `None`, uses the focused workspace.
+        #[cfg_attr(feature = "clap", arg())]
+        reference: Option<WorkspaceReferenceArg>,
+
+        /// Whether the focus should follow the moved column.
+        ///
+        /// If `true` (the default), the focus will follow the column to the new workspace. If
+        /// `false`, the focus will remain on the original workspace.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
+    },
+    /// Move the focused group to a new workspace below a workspace.
+    #[cfg_attr(
+        feature = "clap",
+        clap(about = "Move the focused group to a new workspace below the focused workspace")
+    )]
+    MoveGroupToNewWorkspaceBelow {
+        /// Reference (index or name) of the workspace below which to put the new group.
+        ///
+        /// If `None`, uses the focused workspace.
+        #[cfg_attr(feature = "clap", arg())]
+        reference: Option<WorkspaceReferenceArg>,
+
+        /// Whether the focus should follow the moved group.
+        ///
+        /// If `true` (the default), the focus will follow the group to the new workspace. If
+        /// `false`, the focus will remain on the original workspace.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
+    },
+    /// Move the focused column to a new workspace above a workspace.
+    ///
+    /// Legacy spelling of the same action; prefer the group name.
+    #[cfg_attr(
+        feature = "clap",
+        clap(about = "Move the focused column to a new workspace above the focused workspace")
+    )]
+    MoveColumnToNewWorkspaceAbove {
+        /// Reference (index or name) of the workspace above which to put the new column.
+        ///
+        /// If `None`, uses the focused workspace.
+        #[cfg_attr(feature = "clap", arg())]
+        reference: Option<WorkspaceReferenceArg>,
+
+        /// Whether the focus should follow the moved column.
+        ///
+        /// If `true` (the default), the focus will follow the column to the new workspace. If
+        /// `false`, the focus will remain on the original workspace.
+        #[serde(default = "default_true")]
+        #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
+        focus: bool,
+    },
+    /// Move the focused group to a new workspace above a workspace.
+    #[cfg_attr(
+        feature = "clap",
+        clap(about = "Move the focused group to a new workspace above the focused workspace")
+    )]
+    MoveGroupToNewWorkspaceAbove {
+        /// Reference (index or name) of the workspace above which to put the new group.
+        ///
+        /// If `None`, uses the focused workspace.
+        #[cfg_attr(feature = "clap", arg())]
+        reference: Option<WorkspaceReferenceArg>,
+
+        /// Whether the focus should follow the moved group.
+        ///
+        /// If `true` (the default), the focus will follow the group to the new workspace. If
+        /// `false`, the focus will remain on the original workspace.
         #[serde(default = "default_true")]
         #[cfg_attr(feature = "clap", arg(long, action = clap::ArgAction::Set, default_value_t = true))]
         focus: bool,
@@ -1444,6 +1737,11 @@ pub enum Action {
         #[cfg_attr(feature = "clap", arg(long))]
         path: Option<String>,
     },
+    /// Force-send frame callbacks to all windows.
+    ///
+    /// Can be useful to get currently-invisible windows to redraw,
+    /// e.g. after changing between light and dark style.
+    ForceSendFrameCallbacks {},
 }
 
 /// Change in window or column size.
@@ -1770,6 +2068,30 @@ pub struct LogicalOutput {
     pub scale: f64,
     /// Transform.
     pub transform: Transform,
+}
+
+/// Which windows to consider when picking a recently focused window.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+pub enum RecentWindowsScope {
+    /// All windows.
+    All,
+    /// Windows on the active output.
+    Output,
+    /// Windows on the active workspace.
+    Workspace,
+}
+
+/// Additional filter for the windows considered when picking a recently focused window.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+pub enum RecentWindowsFilter {
+    /// All windows.
+    All,
+    /// Windows with the same app id as the focused window.
+    AppId,
 }
 
 /// Output transform, which goes counter-clockwise.

@@ -182,6 +182,15 @@ fn bind_triggers(bind: &Bind, action: &Action) -> bool {
     bind.press_action() == Some(action) || bind.release_action() == Some(action)
 }
 
+/// Returns the first action in `actions` that can be triggered by a bind in `binds`.
+/// Returns `None` if no such action exists.
+fn find_bound_action(binds: &[Bind], actions: &[&'static Action]) -> Option<&'static Action> {
+    actions
+        .iter()
+        .copied()
+        .find(|action| binds.iter().any(|bind| bind_triggers(bind, action)))
+}
+
 fn format_bind(binds: &[Bind], action: &Action) -> Option<(Option<Key>, String)> {
     let mut bind_with_non_null = None;
     let mut bind_with_custom_title = None;
@@ -252,49 +261,55 @@ fn collect_actions(config: &Config, orientation: Orientation) -> Vec<&Action> {
 
     // Prefer Quit(false) if found, otherwise try Quit(true), and if there's neither, fall back to
     // Quit(false).
-    if binds
-        .iter()
-        .any(|bind| bind_triggers(bind, &Action::Quit(false)))
-    {
-        actions.push(&Action::Quit(false));
-    } else if binds
-        .iter()
-        .any(|bind| bind_triggers(bind, &Action::Quit(true)))
-    {
-        actions.push(&Action::Quit(true));
-    } else {
-        actions.push(&Action::Quit(false));
-    }
+    actions.push(
+        find_bound_action(binds, &[&Action::Quit(false), &Action::Quit(true)])
+            .unwrap_or(&Action::Quit(false)),
+    );
 
     actions.push(&Action::CloseWindow);
 
     // A group slot shows the plain action when it's bound; otherwise it falls back to the
     // fused window-or-group bind covering the same direction, so configs that only bind the
     // fused actions don't render "(not bound)" rows.
-    let bound = |action: &Action| binds.iter().any(|bind| bind_triggers(bind, action));
-    let plain_or_fused = |plain: &'static Action, fused: &'static Action| {
-        if !bound(plain) && bound(fused) {
-            fused
-        } else {
-            plain
-        }
+    let plain_or_fused = |plain: &[&'static Action], fused: &'static Action| {
+        find_bound_action(binds, plain)
+            .or_else(|| find_bound_action(binds, &[fused]))
+            .unwrap_or(plain[0])
     };
 
     if vertical {
         actions.extend([
-            plain_or_fused(&Action::FocusGroupUp, &Action::FocusWindowOrGroupUp),
-            plain_or_fused(&Action::FocusGroupDown, &Action::FocusWindowOrGroupDown),
-            plain_or_fused(&Action::MoveGroupUp, &Action::MoveWindowOrGroupUp),
-            plain_or_fused(&Action::MoveGroupDown, &Action::MoveWindowOrGroupDown),
+            plain_or_fused(&[&Action::FocusGroupUp], &Action::FocusWindowOrGroupUp),
+            plain_or_fused(&[&Action::FocusGroupDown], &Action::FocusWindowOrGroupDown),
+            plain_or_fused(
+                &[&Action::MoveGroupUp(true), &Action::MoveGroupUp(false)],
+                &Action::MoveWindowOrGroupUp,
+            ),
+            plain_or_fused(
+                &[&Action::MoveGroupDown(true), &Action::MoveGroupDown(false)],
+                &Action::MoveWindowOrGroupDown,
+            ),
             &Action::FocusWorkspaceRight,
             &Action::FocusWorkspaceLeft,
         ]);
     } else {
         actions.extend([
-            plain_or_fused(&Action::FocusGroupLeft, &Action::FocusWindowOrGroupLeft),
-            plain_or_fused(&Action::FocusGroupRight, &Action::FocusWindowOrGroupRight),
-            plain_or_fused(&Action::MoveGroupLeft, &Action::MoveWindowOrGroupLeft),
-            plain_or_fused(&Action::MoveGroupRight, &Action::MoveWindowOrGroupRight),
+            plain_or_fused(&[&Action::FocusGroupLeft], &Action::FocusWindowOrGroupLeft),
+            plain_or_fused(
+                &[&Action::FocusGroupRight],
+                &Action::FocusWindowOrGroupRight,
+            ),
+            plain_or_fused(
+                &[&Action::MoveGroupLeft(true), &Action::MoveGroupLeft(false)],
+                &Action::MoveWindowOrGroupLeft,
+            ),
+            plain_or_fused(
+                &[
+                    &Action::MoveGroupRight(true),
+                    &Action::MoveGroupRight(false),
+                ],
+                &Action::MoveWindowOrGroupRight,
+            ),
             &Action::FocusWorkspaceDown,
             &Action::FocusWorkspaceUp,
         ]);
@@ -303,72 +318,60 @@ fn collect_actions(config: &Config, orientation: Orientation) -> Vec<&Action> {
     if vertical {
         // The twin of -down (Forward) is -right, not -left; see the doc comment above.
         // Prefer move-group-to-workspace-right, but fall back to move-window-to-workspace-right.
-        if let Some(action) = binds
-            .iter()
-            .flat_map(bind_actions)
-            .find(|action| matches!(action, Action::MoveGroupToWorkspaceRight(_)))
-        {
-            actions.push(action);
-        } else if binds
-            .iter()
-            .flat_map(bind_actions)
-            .any(|action| matches!(action, Action::MoveWindowToWorkspaceRight(_)))
-        {
-            actions.push(&Action::MoveWindowToWorkspaceRight(true));
-        } else {
-            actions.push(&Action::MoveGroupToWorkspaceRight(true));
-        }
+        actions.push(
+            find_bound_action(
+                binds,
+                &[
+                    &Action::MoveGroupToWorkspaceRight(true),
+                    &Action::MoveGroupToWorkspaceRight(false),
+                    &Action::MoveWindowToWorkspaceRight(true),
+                    &Action::MoveWindowToWorkspaceRight(false),
+                ],
+            )
+            .unwrap_or(&Action::MoveGroupToWorkspaceRight(true)),
+        );
 
         // Same for -left (the twin of -up).
-        if let Some(action) = binds
-            .iter()
-            .flat_map(bind_actions)
-            .find(|action| matches!(action, Action::MoveGroupToWorkspaceLeft(_)))
-        {
-            actions.push(action);
-        } else if binds
-            .iter()
-            .flat_map(bind_actions)
-            .any(|action| matches!(action, Action::MoveWindowToWorkspaceLeft(_)))
-        {
-            actions.push(&Action::MoveWindowToWorkspaceLeft(true));
-        } else {
-            actions.push(&Action::MoveGroupToWorkspaceLeft(true));
-        }
+        actions.push(
+            find_bound_action(
+                binds,
+                &[
+                    &Action::MoveGroupToWorkspaceLeft(true),
+                    &Action::MoveGroupToWorkspaceLeft(false),
+                    &Action::MoveWindowToWorkspaceLeft(true),
+                    &Action::MoveWindowToWorkspaceLeft(false),
+                ],
+            )
+            .unwrap_or(&Action::MoveGroupToWorkspaceLeft(true)),
+        );
     } else {
         // Prefer move-column-to-workspace-down, but fall back to move-window-to-workspace-down.
-        if let Some(action) = binds
-            .iter()
-            .flat_map(bind_actions)
-            .find(|action| matches!(action, Action::MoveGroupToWorkspaceDown(_)))
-        {
-            actions.push(action);
-        } else if binds
-            .iter()
-            .flat_map(bind_actions)
-            .any(|action| matches!(action, Action::MoveWindowToWorkspaceDown(_)))
-        {
-            actions.push(&Action::MoveWindowToWorkspaceDown(true));
-        } else {
-            actions.push(&Action::MoveGroupToWorkspaceDown(true));
-        }
+        actions.push(
+            find_bound_action(
+                binds,
+                &[
+                    &Action::MoveGroupToWorkspaceDown(true),
+                    &Action::MoveGroupToWorkspaceDown(false),
+                    &Action::MoveWindowToWorkspaceDown(true),
+                    &Action::MoveWindowToWorkspaceDown(false),
+                ],
+            )
+            .unwrap_or(&Action::MoveGroupToWorkspaceDown(true)),
+        );
 
         // Same for -up.
-        if let Some(action) = binds
-            .iter()
-            .flat_map(bind_actions)
-            .find(|action| matches!(action, Action::MoveGroupToWorkspaceUp(_)))
-        {
-            actions.push(action);
-        } else if binds
-            .iter()
-            .flat_map(bind_actions)
-            .any(|action| matches!(action, Action::MoveWindowToWorkspaceUp(_)))
-        {
-            actions.push(&Action::MoveWindowToWorkspaceUp(true));
-        } else {
-            actions.push(&Action::MoveGroupToWorkspaceUp(true));
-        }
+        actions.push(
+            find_bound_action(
+                binds,
+                &[
+                    &Action::MoveGroupToWorkspaceUp(true),
+                    &Action::MoveGroupToWorkspaceUp(false),
+                    &Action::MoveWindowToWorkspaceUp(true),
+                    &Action::MoveWindowToWorkspaceUp(false),
+                ],
+            )
+            .unwrap_or(&Action::MoveGroupToWorkspaceUp(true)),
+        );
     }
 
     if vertical {
@@ -610,10 +613,10 @@ fn action_name(action: &Action) -> String {
         Action::FocusGroupRight => String::from("Focus Group to the Right"),
         Action::FocusGroupUp => String::from("Focus Group Up"),
         Action::FocusGroupDown => String::from("Focus Group Down"),
-        Action::MoveGroupLeft => String::from("Move Group Left"),
-        Action::MoveGroupRight => String::from("Move Group Right"),
-        Action::MoveGroupUp => String::from("Move Group Up"),
-        Action::MoveGroupDown => String::from("Move Group Down"),
+        Action::MoveGroupLeft(_) => String::from("Move Group Left"),
+        Action::MoveGroupRight(_) => String::from("Move Group Right"),
+        Action::MoveGroupUp(_) => String::from("Move Group Up"),
+        Action::MoveGroupDown(_) => String::from("Move Group Down"),
         Action::FocusWindowOrGroupLeft => String::from("Focus Window or Group to the Left"),
         Action::FocusWindowOrGroupRight => String::from("Focus Window or Group to the Right"),
         Action::FocusWindowOrGroupUp => String::from("Focus Window or Group Up"),
@@ -682,27 +685,20 @@ fn key_name(screen_reader: bool, mod_key: ModKey, key: &Key) -> String {
         name.push_str(" + ");
     }
 
-    if modifiers.contains(Modifiers::SUPER) && !(has_comp_mod && mod_key == ModKey::Super) {
-        name.push_str("Super + ");
-    }
-    if modifiers.contains(Modifiers::CTRL) && !(has_comp_mod && mod_key == ModKey::Ctrl) {
-        name.push_str("Ctrl + ");
-    }
-    if modifiers.contains(Modifiers::SHIFT) && !(has_comp_mod && mod_key == ModKey::Shift) {
-        name.push_str("Shift + ");
-    }
-    if modifiers.contains(Modifiers::ALT) && !(has_comp_mod && mod_key == ModKey::Alt) {
-        name.push_str("Alt + ");
-    }
-    if modifiers.contains(Modifiers::ISO_LEVEL3_SHIFT)
-        && !(has_comp_mod && mod_key == ModKey::IsoLevel3Shift)
-    {
-        name.push_str("Mod5 + ");
-    }
-    if modifiers.contains(Modifiers::ISO_LEVEL5_SHIFT)
-        && !(has_comp_mod && mod_key == ModKey::IsoLevel5Shift)
-    {
-        name.push_str("Mod3 + ");
+    const MOD_KEYS: [ModKey; 6] = [
+        ModKey::Super,
+        ModKey::Ctrl,
+        ModKey::Shift,
+        ModKey::Alt,
+        ModKey::IsoLevel3Shift,
+        ModKey::IsoLevel5Shift,
+    ];
+
+    for m in MOD_KEYS {
+        if modifiers.contains(m.to_modifiers()) && !(has_comp_mod && mod_key == m) {
+            name.push_str(modifier_name(m));
+            name.push_str(" + ");
+        }
     }
 
     let pretty = match key.trigger {
@@ -1119,8 +1115,8 @@ mod tests {
                 &Action::CloseWindow,
                 &Action::FocusGroupLeft,
                 &Action::FocusGroupRight,
-                &Action::MoveGroupLeft,
-                &Action::MoveGroupRight,
+                &Action::MoveGroupLeft(true),
+                &Action::MoveGroupRight(true),
                 &Action::FocusWorkspaceDown,
                 &Action::FocusWorkspaceUp,
                 &Action::MoveGroupToWorkspaceDown(true),
@@ -1147,8 +1143,8 @@ mod tests {
                 &Action::CloseWindow,
                 &Action::FocusGroupUp,
                 &Action::FocusGroupDown,
-                &Action::MoveGroupUp,
-                &Action::MoveGroupDown,
+                &Action::MoveGroupUp(true),
+                &Action::MoveGroupDown(true),
                 &Action::FocusWorkspaceRight,
                 &Action::FocusWorkspaceLeft,
                 &Action::MoveGroupToWorkspaceRight(true),
@@ -1167,8 +1163,8 @@ mod tests {
         for dead in [
             &Action::FocusGroupLeft,
             &Action::FocusGroupRight,
-            &Action::MoveGroupLeft,
-            &Action::MoveGroupRight,
+            &Action::MoveGroupLeft(true),
+            &Action::MoveGroupRight(true),
             &Action::FocusWorkspaceDown,
             &Action::FocusWorkspaceUp,
             &Action::MoveGroupToWorkspaceDown(true),
@@ -1245,9 +1241,44 @@ mod tests {
             &[
                 &Action::FocusGroupLeft,
                 &Action::FocusGroupRight,
-                &Action::MoveGroupLeft,
-                &Action::MoveGroupRight,
+                &Action::MoveGroupLeft(true),
+                &Action::MoveGroupRight(true),
             ]
         );
+    }
+
+    #[test]
+    fn test_find_bound_action() {
+        let priority = [&Action::Quit(false), &Action::Quit(true)];
+        for (config_text, expected_match) in [
+            (
+                r"binds { Mod+Q { quit skip-confirmation=true; }; }",
+                Some(&Action::Quit(true)),
+            ),
+            (
+                r"binds { Mod+Q { quit skip-confirmation=false; }; }",
+                Some(&Action::Quit(false)),
+            ),
+            (
+                r"binds {
+                    Mod+Shift+Q { quit skip-confirmation=true; };
+                    Mod+Q { quit skip-confirmation=false; };
+                }",
+                Some(&Action::Quit(false)),
+            ),
+            (
+                r"binds {
+                    Mod+Shift+Q { quit skip-confirmation=false; };
+                    Mod+Q { quit skip-confirmation=true; };
+                }",
+                Some(&Action::Quit(false)),
+            ),
+            (r"binds { }", None),
+        ] {
+            let config = Config::parse_mem(config_text).unwrap();
+            let binds = config.binds.0;
+
+            assert_eq!(find_bound_action(&binds, &priority), expected_match)
+        }
     }
 }

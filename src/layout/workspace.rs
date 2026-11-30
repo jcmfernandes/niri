@@ -596,7 +596,6 @@ impl<W: LayoutElement> Workspace<W> {
         )
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub fn add_tile(
         &mut self,
         mut tile: Tile<W>,
@@ -869,9 +868,19 @@ impl<W: LayoutElement> Workspace<W> {
         });
         toplevel.with_pending_state(|state| {
             if state.states.contains(xdg_toplevel::State::Fullscreen) {
-                state.size = Some(self.dims.view_size().to_i32_round());
+                let size = self.dims.view_size().to_i32_round();
+
+                // We ignore the window's requested min/max here, but still apply our own.
+                let size = rules.apply_max_size(size);
+                let size = rules.apply_min_size(size);
+                state.size = Some(size);
             } else if state.states.contains(xdg_toplevel::State::Maximized) {
-                state.size = Some(self.dims.working_area().size.to_i32_round());
+                let size = self.dims.working_area().size.to_i32_round();
+
+                // We ignore the window's requested min/max here, but still apply our own.
+                let size = rules.apply_max_size(size);
+                let size = rules.apply_min_size(size);
+                state.size = Some(size);
             } else {
                 let size =
                     self.new_window_size(width, height, is_floating, rules, (min_size, max_size));
@@ -1037,63 +1046,63 @@ impl<W: LayoutElement> Workspace<W> {
         }
     }
 
-    pub fn move_left(&mut self) -> bool {
+    pub fn move_left(&mut self, focus: bool) -> bool {
         if self.floating_is_active.get() {
             self.floating
                 .move_main(self.axis(), AxisDirection::Backward);
             true
         } else {
-            self.scrolling.move_left()
+            self.scrolling.move_left(focus)
         }
     }
 
-    pub fn move_right(&mut self) -> bool {
+    pub fn move_right(&mut self, focus: bool) -> bool {
         if self.floating_is_active.get() {
             self.floating.move_main(self.axis(), AxisDirection::Forward);
             true
         } else {
-            self.scrolling.move_right()
+            self.scrolling.move_right(focus)
         }
     }
 
-    pub fn move_column_to_first(&mut self) {
+    pub fn move_column_to_first(&mut self, focus: bool) {
         if self.floating_is_active.get() {
             return;
         }
-        self.scrolling.move_column_to_first();
+        self.scrolling.move_column_to_first(focus);
     }
 
-    pub fn move_column_to_last(&mut self) {
+    pub fn move_column_to_last(&mut self, focus: bool) {
         if self.floating_is_active.get() {
             return;
         }
-        self.scrolling.move_column_to_last();
+        self.scrolling.move_column_to_last(focus);
     }
 
-    pub fn move_column_to_index(&mut self, index: usize) {
+    pub fn move_column_to_index(&mut self, index: usize, focus: bool) {
         if self.floating_is_active.get() {
             return;
         }
-        self.scrolling.move_column_to_index(index);
+        self.scrolling.move_column_to_index(index, focus);
     }
 
-    pub fn move_down(&mut self) -> bool {
+    pub fn move_down(&mut self, focus: bool) -> bool {
         if self.floating_is_active.get() {
             self.floating
                 .move_cross(self.axis(), AxisDirection::Forward);
             true
         } else {
-            self.scrolling.move_down()
+            self.scrolling.move_down(focus)
         }
     }
 
-    pub fn move_up(&mut self) -> bool {
+    pub fn move_up(&mut self, focus: bool) -> bool {
         if self.floating_is_active.get() {
             self.floating
                 .move_cross(self.axis(), AxisDirection::Backward);
             true
         } else {
-            self.scrolling.move_up()
+            self.scrolling.move_up(focus)
         }
     }
 
@@ -1105,10 +1114,10 @@ impl<W: LayoutElement> Workspace<W> {
         }
     }
 
-    pub fn move_group_in_direction(&mut self, dir: Direction) -> bool {
+    pub fn move_group_in_direction(&mut self, dir: Direction, focus: bool) -> bool {
         match self.axis().main_direction(dir) {
-            Some(AxisDirection::Backward) => self.move_left(),
-            Some(AxisDirection::Forward) => self.move_right(),
+            Some(AxisDirection::Backward) => self.move_left(focus),
+            Some(AxisDirection::Forward) => self.move_right(focus),
             None => false,
         }
     }
@@ -1121,10 +1130,10 @@ impl<W: LayoutElement> Workspace<W> {
         }
     }
 
-    pub fn move_window_in_direction(&mut self, dir: Direction) -> bool {
+    pub fn move_window_in_direction(&mut self, dir: Direction, focus: bool) -> bool {
         match self.axis().cross_direction(dir) {
-            Some(AxisDirection::Backward) => self.move_up(),
-            Some(AxisDirection::Forward) => self.move_down(),
+            Some(AxisDirection::Backward) => self.move_up(focus),
+            Some(AxisDirection::Forward) => self.move_down(focus),
             None => false,
         }
     }
@@ -1136,7 +1145,7 @@ impl<W: LayoutElement> Workspace<W> {
     }
 
     pub fn move_window_or_group_in_direction(&mut self, dir: Direction) -> bool {
-        self.move_window_in_direction(dir) || self.move_group_in_direction(dir)
+        self.move_window_in_direction(dir, true) || self.move_group_in_direction(dir, true)
     }
 
     pub fn focus_group_wrap_in_direction(&mut self, dir: Direction) {
@@ -1194,9 +1203,9 @@ impl<W: LayoutElement> Workspace<W> {
         }
     }
 
-    pub fn swap_window_in_direction(&mut self, dir: Direction) {
+    pub fn swap_window_in_direction(&mut self, dir: Direction, focus: bool) {
         if let Some(d) = self.axis().main_direction(dir) {
-            self.swap_window_in_axis_direction(d)
+            self.swap_window_in_axis_direction(d, focus)
         }
     }
 
@@ -1232,11 +1241,11 @@ impl<W: LayoutElement> Workspace<W> {
         self.scrolling.expel_from_column();
     }
 
-    pub fn swap_window_in_axis_direction(&mut self, direction: AxisDirection) {
+    pub fn swap_window_in_axis_direction(&mut self, direction: AxisDirection, focus: bool) {
         if self.floating_is_active.get() {
             return;
         }
-        self.scrolling.swap_window_in_direction(direction);
+        self.scrolling.swap_window_in_direction(direction, focus);
     }
 
     pub fn toggle_column_tabbed_display(&mut self) {

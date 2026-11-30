@@ -240,6 +240,8 @@ pub enum Action {
     Quit(#[knuffel(property(name = "skip-confirmation"), default)] bool),
     ChangeVt(#[knuffel(argument)] u8),
     Suspend,
+    #[knuffel(skip)]
+    PowerKeySuspend,
     PowerOffMonitors,
     PowerOnMonitors,
     ToggleDebugTint,
@@ -312,7 +314,10 @@ pub enum Action {
     #[knuffel(skip)]
     FocusWindow(u64),
     FocusWindowInGroup(#[knuffel(argument)] u8),
-    FocusWindowPrevious,
+    FocusWindowPrevious(
+        #[knuffel(property(name = "scope"), default)] MruScope,
+        #[knuffel(property(name = "filter"), default)] MruFilter,
+    ),
     FocusGroupLeft,
     #[knuffel(skip)]
     FocusGroupLeftUnderMouse,
@@ -366,21 +371,24 @@ pub enum Action {
     FocusWindowRightmost,
     FocusWindowRightOrLeftmost,
     FocusWindowLeftOrRightmost,
-    MoveGroupLeft,
-    MoveGroupRight,
-    MoveGroupToFirst,
-    MoveGroupToLast,
+    MoveGroupLeft(#[knuffel(property(name = "focus"), default = true)] bool),
+    MoveGroupRight(#[knuffel(property(name = "focus"), default = true)] bool),
+    MoveGroupToFirst(#[knuffel(property(name = "focus"), default = true)] bool),
+    MoveGroupToLast(#[knuffel(property(name = "focus"), default = true)] bool),
     MoveGroupLeftOrToMonitorLeft,
     MoveGroupRightOrToMonitorRight,
-    MoveGroupToIndex(#[knuffel(argument)] usize),
-    MoveGroupUp,
-    MoveGroupDown,
+    MoveGroupToIndex(
+        #[knuffel(argument)] usize,
+        #[knuffel(property(name = "focus"), default = true)] bool,
+    ),
+    MoveGroupUp(#[knuffel(property(name = "focus"), default = true)] bool),
+    MoveGroupDown(#[knuffel(property(name = "focus"), default = true)] bool),
     MoveGroupUpOrToMonitorUp,
     MoveGroupDownOrToMonitorDown,
-    MoveWindowDown,
-    MoveWindowUp,
-    MoveWindowLeft,
-    MoveWindowRight,
+    MoveWindowDown(#[knuffel(property(name = "focus"), default = true)] bool),
+    MoveWindowUp(#[knuffel(property(name = "focus"), default = true)] bool),
+    MoveWindowLeft(#[knuffel(property(name = "focus"), default = true)] bool),
+    MoveWindowRight(#[knuffel(property(name = "focus"), default = true)] bool),
     MoveWindowOrGroupLeft,
     MoveWindowOrGroupRight,
     MoveWindowOrGroupUp,
@@ -403,10 +411,10 @@ pub enum Action {
     ConsumeOrExpelWindowDownById(u64),
     ConsumeWindowIntoGroup,
     ExpelWindowFromGroup,
-    SwapWindowLeft,
-    SwapWindowRight,
-    SwapWindowUp,
-    SwapWindowDown,
+    SwapWindowLeft(#[knuffel(property(name = "focus"), default = true)] bool),
+    SwapWindowRight(#[knuffel(property(name = "focus"), default = true)] bool),
+    SwapWindowUp(#[knuffel(property(name = "focus"), default = true)] bool),
+    SwapWindowDown(#[knuffel(property(name = "focus"), default = true)] bool),
     ToggleGroupTabbedDisplay,
     SetGroupDisplay(#[knuffel(argument, str)] ColumnDisplay),
     CenterGroup,
@@ -438,6 +446,22 @@ pub enum Action {
         reference: WorkspaceReference,
         focus: bool,
     },
+    MoveWindowToNewWorkspaceBelow(
+        #[knuffel(argument)] Option<WorkspaceReference>,
+        #[knuffel(property(name = "focus"), default = true)] bool,
+    ),
+    MoveWindowToNewWorkspaceAbove(
+        #[knuffel(argument)] Option<WorkspaceReference>,
+        #[knuffel(property(name = "focus"), default = true)] bool,
+    ),
+    MoveGroupToNewWorkspaceBelow(
+        #[knuffel(argument)] Option<WorkspaceReference>,
+        #[knuffel(property(name = "focus"), default = true)] bool,
+    ),
+    MoveGroupToNewWorkspaceAbove(
+        #[knuffel(argument)] Option<WorkspaceReference>,
+        #[knuffel(property(name = "focus"), default = true)] bool,
+    ),
     MoveGroupToWorkspaceDown(#[knuffel(property(name = "focus"), default = true)] bool),
     MoveGroupToWorkspaceUp(#[knuffel(property(name = "focus"), default = true)] bool),
     MoveGroupToWorkspaceLeft(#[knuffel(property(name = "focus"), default = true)] bool),
@@ -607,6 +631,8 @@ pub enum Action {
     GlobalShortcutActivateAction(u32),
     #[knuffel(skip)]
     GlobalShortcutDeactivateAction(u32),
+    #[knuffel(skip)]
+    ForceSendFrameCallbacks,
 
     // Doesn't look like knuffel allows gating on #[cfg(test)]...
     #[knuffel(skip)]
@@ -692,7 +718,17 @@ impl From<niri_ipc::Action> for Action {
             niri_ipc::Action::FocusWindow { id } => Self::FocusWindow(id),
             niri_ipc::Action::FocusWindowInColumn { index } => Self::FocusWindowInGroup(index),
             niri_ipc::Action::FocusWindowInGroup { index } => Self::FocusWindowInGroup(index),
-            niri_ipc::Action::FocusWindowPrevious {} => Self::FocusWindowPrevious,
+            niri_ipc::Action::FocusWindowPrevious { scope, filter } => Self::FocusWindowPrevious(
+                match scope {
+                    None | Some(niri_ipc::RecentWindowsScope::All) => MruScope::All,
+                    Some(niri_ipc::RecentWindowsScope::Output) => MruScope::Output,
+                    Some(niri_ipc::RecentWindowsScope::Workspace) => MruScope::Workspace,
+                },
+                match filter {
+                    None | Some(niri_ipc::RecentWindowsFilter::All) => MruFilter::All,
+                    Some(niri_ipc::RecentWindowsFilter::AppId) => MruFilter::AppId,
+                },
+            ),
             niri_ipc::Action::FocusColumnLeft {} => Self::FocusGroupLeft,
             niri_ipc::Action::FocusGroupLeft {} => Self::FocusGroupLeft,
             niri_ipc::Action::FocusColumnRight {} => Self::FocusGroupRight,
@@ -755,16 +791,20 @@ impl From<niri_ipc::Action> for Action {
             niri_ipc::Action::FocusWindowRightmost {} => Self::FocusWindowRightmost,
             niri_ipc::Action::FocusWindowRightOrLeftmost {} => Self::FocusWindowRightOrLeftmost,
             niri_ipc::Action::FocusWindowLeftOrRightmost {} => Self::FocusWindowLeftOrRightmost,
-            niri_ipc::Action::MoveColumnLeft {} => Self::MoveGroupLeft,
-            niri_ipc::Action::MoveGroupLeft {} => Self::MoveGroupLeft,
-            niri_ipc::Action::MoveColumnRight {} => Self::MoveGroupRight,
-            niri_ipc::Action::MoveGroupRight {} => Self::MoveGroupRight,
-            niri_ipc::Action::MoveColumnToFirst {} => Self::MoveGroupToFirst,
-            niri_ipc::Action::MoveGroupToFirst {} => Self::MoveGroupToFirst,
-            niri_ipc::Action::MoveColumnToLast {} => Self::MoveGroupToLast,
-            niri_ipc::Action::MoveGroupToLast {} => Self::MoveGroupToLast,
-            niri_ipc::Action::MoveColumnToIndex { index } => Self::MoveGroupToIndex(index),
-            niri_ipc::Action::MoveGroupToIndex { index } => Self::MoveGroupToIndex(index),
+            niri_ipc::Action::MoveColumnLeft { focus } => Self::MoveGroupLeft(focus),
+            niri_ipc::Action::MoveGroupLeft { focus } => Self::MoveGroupLeft(focus),
+            niri_ipc::Action::MoveColumnRight { focus } => Self::MoveGroupRight(focus),
+            niri_ipc::Action::MoveGroupRight { focus } => Self::MoveGroupRight(focus),
+            niri_ipc::Action::MoveColumnToFirst { focus } => Self::MoveGroupToFirst(focus),
+            niri_ipc::Action::MoveGroupToFirst { focus } => Self::MoveGroupToFirst(focus),
+            niri_ipc::Action::MoveColumnToLast { focus } => Self::MoveGroupToLast(focus),
+            niri_ipc::Action::MoveGroupToLast { focus } => Self::MoveGroupToLast(focus),
+            niri_ipc::Action::MoveColumnToIndex { index, focus } => {
+                Self::MoveGroupToIndex(index, focus)
+            }
+            niri_ipc::Action::MoveGroupToIndex { index, focus } => {
+                Self::MoveGroupToIndex(index, focus)
+            }
             niri_ipc::Action::MoveColumnLeftOrToMonitorLeft {} => {
                 Self::MoveGroupLeftOrToMonitorLeft
             }
@@ -775,14 +815,14 @@ impl From<niri_ipc::Action> for Action {
             niri_ipc::Action::MoveGroupRightOrToMonitorRight {} => {
                 Self::MoveGroupRightOrToMonitorRight
             }
-            niri_ipc::Action::MoveGroupUp {} => Self::MoveGroupUp,
-            niri_ipc::Action::MoveGroupDown {} => Self::MoveGroupDown,
+            niri_ipc::Action::MoveGroupUp { focus } => Self::MoveGroupUp(focus),
+            niri_ipc::Action::MoveGroupDown { focus } => Self::MoveGroupDown(focus),
             niri_ipc::Action::MoveGroupUpOrToMonitorUp {} => Self::MoveGroupUpOrToMonitorUp,
             niri_ipc::Action::MoveGroupDownOrToMonitorDown {} => Self::MoveGroupDownOrToMonitorDown,
-            niri_ipc::Action::MoveWindowDown {} => Self::MoveWindowDown,
-            niri_ipc::Action::MoveWindowUp {} => Self::MoveWindowUp,
-            niri_ipc::Action::MoveWindowLeft {} => Self::MoveWindowLeft,
-            niri_ipc::Action::MoveWindowRight {} => Self::MoveWindowRight,
+            niri_ipc::Action::MoveWindowDown { focus } => Self::MoveWindowDown(focus),
+            niri_ipc::Action::MoveWindowUp { focus } => Self::MoveWindowUp(focus),
+            niri_ipc::Action::MoveWindowLeft { focus } => Self::MoveWindowLeft(focus),
+            niri_ipc::Action::MoveWindowRight { focus } => Self::MoveWindowRight(focus),
             niri_ipc::Action::MoveWindowOrGroupLeft {} => Self::MoveWindowOrGroupLeft,
             niri_ipc::Action::MoveWindowOrGroupRight {} => Self::MoveWindowOrGroupRight,
             niri_ipc::Action::MoveWindowOrGroupUp {} => Self::MoveWindowOrGroupUp,
@@ -823,10 +863,10 @@ impl From<niri_ipc::Action> for Action {
             niri_ipc::Action::ConsumeWindowIntoGroup {} => Self::ConsumeWindowIntoGroup,
             niri_ipc::Action::ExpelWindowFromColumn {} => Self::ExpelWindowFromGroup,
             niri_ipc::Action::ExpelWindowFromGroup {} => Self::ExpelWindowFromGroup,
-            niri_ipc::Action::SwapWindowRight {} => Self::SwapWindowRight,
-            niri_ipc::Action::SwapWindowLeft {} => Self::SwapWindowLeft,
-            niri_ipc::Action::SwapWindowUp {} => Self::SwapWindowUp,
-            niri_ipc::Action::SwapWindowDown {} => Self::SwapWindowDown,
+            niri_ipc::Action::SwapWindowRight { focus } => Self::SwapWindowRight(focus),
+            niri_ipc::Action::SwapWindowLeft { focus } => Self::SwapWindowLeft(focus),
+            niri_ipc::Action::SwapWindowUp { focus } => Self::SwapWindowUp(focus),
+            niri_ipc::Action::SwapWindowDown { focus } => Self::SwapWindowDown(focus),
             niri_ipc::Action::ToggleColumnTabbedDisplay {} => Self::ToggleGroupTabbedDisplay,
             niri_ipc::Action::ToggleGroupTabbedDisplay {} => Self::ToggleGroupTabbedDisplay,
             niri_ipc::Action::SetColumnDisplay { display } => Self::SetGroupDisplay(display),
@@ -871,6 +911,24 @@ impl From<niri_ipc::Action> for Action {
                 reference: WorkspaceReference::from(reference),
                 focus,
             },
+            niri_ipc::Action::MoveWindowToNewWorkspaceBelow { reference, focus } => {
+                Self::MoveWindowToNewWorkspaceBelow(reference.map(WorkspaceReference::from), focus)
+            }
+            niri_ipc::Action::MoveWindowToNewWorkspaceAbove { reference, focus } => {
+                Self::MoveWindowToNewWorkspaceAbove(reference.map(WorkspaceReference::from), focus)
+            }
+            niri_ipc::Action::MoveColumnToNewWorkspaceBelow { reference, focus } => {
+                Self::MoveGroupToNewWorkspaceBelow(reference.map(WorkspaceReference::from), focus)
+            }
+            niri_ipc::Action::MoveGroupToNewWorkspaceBelow { reference, focus } => {
+                Self::MoveGroupToNewWorkspaceBelow(reference.map(WorkspaceReference::from), focus)
+            }
+            niri_ipc::Action::MoveColumnToNewWorkspaceAbove { reference, focus } => {
+                Self::MoveGroupToNewWorkspaceAbove(reference.map(WorkspaceReference::from), focus)
+            }
+            niri_ipc::Action::MoveGroupToNewWorkspaceAbove { reference, focus } => {
+                Self::MoveGroupToNewWorkspaceAbove(reference.map(WorkspaceReference::from), focus)
+            }
             niri_ipc::Action::MoveColumnToWorkspaceDown { focus } => {
                 Self::MoveGroupToWorkspaceDown(focus)
             }
@@ -1076,6 +1134,7 @@ impl From<niri_ipc::Action> for Action {
             niri_ipc::Action::SetWindowUrgent { id } => Self::SetWindowUrgent(id),
             niri_ipc::Action::UnsetWindowUrgent { id } => Self::UnsetWindowUrgent(id),
             niri_ipc::Action::LoadConfigFile { path } => Self::LoadConfigFile(path),
+            niri_ipc::Action::ForceSendFrameCallbacks {} => Self::ForceSendFrameCallbacks,
         }
     }
 }
@@ -1172,6 +1231,8 @@ fn canonical_action_name(name: &str) -> Option<&'static str> {
         "move-column-to-workspace-down" => "move-group-to-workspace-down",
         "move-column-to-workspace-up" => "move-group-to-workspace-up",
         "move-column-to-workspace" => "move-group-to-workspace",
+        "move-column-to-new-workspace-below" => "move-group-to-new-workspace-below",
+        "move-column-to-new-workspace-above" => "move-group-to-new-workspace-above",
         "move-column-to-monitor-left" => "move-group-to-monitor-left",
         "move-column-to-monitor-right" => "move-group-to-monitor-right",
         "move-column-to-monitor-down" => "move-group-to-monitor-down",
@@ -1794,10 +1855,22 @@ mod tests {
                 Ipc::FocusWindowUpOrColumnRight {},
                 Ipc::FocusWindowUpOrGroupRight {},
             ),
-            (Ipc::MoveColumnLeft {}, Ipc::MoveGroupLeft {}),
-            (Ipc::MoveColumnRight {}, Ipc::MoveGroupRight {}),
-            (Ipc::MoveColumnToFirst {}, Ipc::MoveGroupToFirst {}),
-            (Ipc::MoveColumnToLast {}, Ipc::MoveGroupToLast {}),
+            (
+                Ipc::MoveColumnLeft { focus: true },
+                Ipc::MoveGroupLeft { focus: true },
+            ),
+            (
+                Ipc::MoveColumnRight { focus: true },
+                Ipc::MoveGroupRight { focus: true },
+            ),
+            (
+                Ipc::MoveColumnToFirst { focus: true },
+                Ipc::MoveGroupToFirst { focus: true },
+            ),
+            (
+                Ipc::MoveColumnToLast { focus: true },
+                Ipc::MoveGroupToLast { focus: true },
+            ),
             (
                 Ipc::MoveColumnLeftOrToMonitorLeft {},
                 Ipc::MoveGroupLeftOrToMonitorLeft {},
@@ -1807,8 +1880,14 @@ mod tests {
                 Ipc::MoveGroupRightOrToMonitorRight {},
             ),
             (
-                Ipc::MoveColumnToIndex { index: 3 },
-                Ipc::MoveGroupToIndex { index: 3 },
+                Ipc::MoveColumnToIndex {
+                    index: 3,
+                    focus: true,
+                },
+                Ipc::MoveGroupToIndex {
+                    index: 3,
+                    focus: true,
+                },
             ),
             (
                 Ipc::ConsumeWindowIntoColumn {},

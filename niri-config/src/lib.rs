@@ -1693,6 +1693,7 @@ mod tests {
                                 on_demand: true,
                             },
                         ),
+                        drm_lease: false,
                         focus_at_startup: true,
                         background_color: Some(
                             Color {
@@ -1735,6 +1736,7 @@ mod tests {
                         ),
                         modeline: None,
                         variable_refresh_rate: None,
+                        drm_lease: false,
                         focus_at_startup: false,
                         background_color: None,
                         backdrop_color: None,
@@ -1765,6 +1767,7 @@ mod tests {
                             },
                         ),
                         variable_refresh_rate: None,
+                        drm_lease: false,
                         focus_at_startup: false,
                         background_color: None,
                         backdrop_color: None,
@@ -2316,9 +2319,9 @@ mod tests {
                             ),
                         ),
                     ),
-                    open_on_output: Some(
+                    open_on_output: [
                         "eDP-1",
-                    ),
+                    ],
                     open_on_workspace: None,
                     open_maximized: Some(
                         true,
@@ -2425,6 +2428,7 @@ mod tests {
                         ),
                     ),
                     tiled_state: None,
+                    offscreen_fps: None,
                     background_effect: BackgroundEffectRule {
                         xray: None,
                         blur: None,
@@ -3210,14 +3214,14 @@ mod tests {
         let cases = [
             ("focus-group-up", Action::FocusGroupUp),
             ("focus-group-down", Action::FocusGroupDown),
-            ("move-group-up", Action::MoveGroupUp),
-            ("move-group-down", Action::MoveGroupDown),
+            ("move-group-up", Action::MoveGroupUp(true)),
+            ("move-group-down", Action::MoveGroupDown(true)),
             ("focus-window-left", Action::FocusWindowLeft),
             ("focus-window-right", Action::FocusWindowRight),
-            ("move-window-left", Action::MoveWindowLeft),
-            ("move-window-right", Action::MoveWindowRight),
-            ("swap-window-up", Action::SwapWindowUp),
-            ("swap-window-down", Action::SwapWindowDown),
+            ("move-window-left", Action::MoveWindowLeft(true)),
+            ("move-window-right", Action::MoveWindowRight(true)),
+            ("swap-window-up", Action::SwapWindowUp(true)),
+            ("swap-window-down", Action::SwapWindowDown(true)),
             ("consume-or-expel-window-up", Action::ConsumeOrExpelWindowUp),
             (
                 "consume-or-expel-window-down",
